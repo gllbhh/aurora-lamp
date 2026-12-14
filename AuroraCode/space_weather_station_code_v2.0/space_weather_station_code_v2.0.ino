@@ -10,8 +10,8 @@ How it works:
  * After that, every setting lives at http://aurora-lamp.local (or the lamp's IP address).
  * If the saved Wi-Fi can't be reached for 20 s, the hotspot opens again so you can fix it.
 
-Libraries: Adafruit NeoPixel. Everything else comes with the ESP32 board package.
-The web page is in the page.h tab.
+Libraries: Adafruit NeoPixel and FastLED. Everything else comes with the ESP32 board package.
+The web page is in the page.h tab, the LED animations in the animations.h tab.
  */
 
 #include <WiFi.h>
@@ -24,6 +24,7 @@ The web page is in the page.h tab.
 #include <driver/gpio.h>
 #include <Adafruit_NeoPixel.h>
 #include "page.h"
+#include "animations.h"
 
 #define HOSTNAME "aurora-lamp"  // hotspot name, and the lamp answers at http://aurora-lamp.local
 
@@ -37,7 +38,7 @@ struct Settings {
   String ssid, pass;
   int lat = 65, lon = 25;            // Oulu. lon is stored 0..359 because that is what NOAA uses
   int thresh = 50;                   // aurora animation starts when probability >= thresh %
-  int idleAnim = 0, auroraAnim = 2;  // indexes into ANIMS below
+  int idleAnim = 0, auroraAnim = 4;  // positions in ANIMS (animations.h): Rainbow cycle, Aurora
   int ledNum = 4, brightness = 255, ledPin = 26;
   bool located = false;              // false until coordinates were set by hand or looked up once
 } cfg;
@@ -54,74 +55,12 @@ bool apOn = false;
 unsigned long upSince = 0, downSince = 0, lastTry = 0;
 
 
-//******* LED ANIMATIONS *******
-// Every animation draws frames with frame(); it returns false when settings changed,
-// and the animation should then return so the new settings take effect.
-
+// Draws one frame of an animation (see animations.h); false means settings changed and the animation should stop.
 bool frame(int wait) {
   strip.show();
   delay(wait);
   return !ledsChanged;
 }
-
-// Input a value 0 to 255 to get a color value.
-// The colours are a transition r - g - b - back to r.
-uint32_t Wheel(byte WheelPos) {
-  WheelPos = 255 - WheelPos;
-  if (WheelPos < 85) return strip.Color(255 - WheelPos * 3, 0, WheelPos * 3);
-  if (WheelPos < 170) {
-    WheelPos -= 85;
-    return strip.Color(0, WheelPos * 3, 255 - WheelPos * 3);
-  }
-  WheelPos -= 170;
-  return strip.Color(WheelPos * 3, 255 - WheelPos * 3, 0);
-}
-
-void rainbow(uint8_t wait) {
-  for (int j = 0; j < 256; j++) {
-    for (int i = 0; i < strip.numPixels(); i++) strip.setPixelColor(i, Wheel((i + j) & 255));
-    if (!frame(wait)) return;
-  }
-}
-
-// Same, but the rainbow is spread evenly over the whole strip
-void rainbowCycle(uint8_t wait) {
-  for (int j = 0; j < 256 * 5; j++) {  // 5 cycles of all colors on wheel
-    for (int i = 0; i < strip.numPixels(); i++) strip.setPixelColor(i, Wheel(((i * 256 / strip.numPixels()) + j) & 255));
-    if (!frame(wait)) return;
-  }
-}
-
-// Theatre-style crawling lights with rainbow effect
-void theaterChaseRainbow(uint8_t wait) {
-  for (int j = 0; j < 256; j++) {  // cycle all 256 colors in the wheel
-    for (int q = 0; q < 3; q++) {
-      strip.clear();
-      for (int i = q; i < strip.numPixels(); i += 3) strip.setPixelColor(i, Wheel((i + j) % 255));  // every third pixel on
-      if (!frame(wait)) return;
-    }
-  }
-}
-
-// Green pulse along a sine wave
-void breathe(int wait) {
-  for (int j = -45; j < 225; j++) {
-    int col = 127 + 127 * sin(radians(j));
-    strip.fill(strip.Color(0, col, 0));
-    if (!frame(wait)) return;
-  }
-}
-
-// To add your own animation, write a function above and add a line here; it shows up on the web page.
-struct Anim { const char* name; void (*run)(); };
-const Anim ANIMS[] = {
-  { "Rainbow cycle", [] { rainbowCycle(20); } },
-  { "Rainbow", [] { rainbow(20); } },
-  { "Green breathe", [] { breathe(10); } },
-  { "Theater chase", [] { theaterChaseRainbow(50); } },
-  { "Off", [] { strip.clear(); frame(200); } },
-};
-const int ANIM_COUNT = sizeof(ANIMS) / sizeof(ANIMS[0]);
 
 
 //******* SETTINGS *******

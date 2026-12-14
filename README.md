@@ -58,6 +58,7 @@ A fun and educational project that combines 3D printing, laser cutting, and micr
 2. **Libraries**:
    - Install the following libraries in Arduino IDE:
      - Adafruit NeoPixel
+     - FastLED (v2.0 only; used for the color math of the animations ported from WLED)
 
 3. **Upload Code**:
    - Open `AuroraCode/space_weather_station_code_v2.0/space_weather_station_code_v2.0.ino`.
@@ -93,3 +94,9 @@ A fun and educational project that combines 3D printing, laser cutting, and micr
 
 - The project encourages creativity. Feel free to experiment with designs, animations, and configurations.
 - Ensure you have a stable USB connection to avoid interruptions during programming.
+
+---
+
+## License
+
+Licensed under the [EUPL v. 1.2](LICENSE) or later. The animations ported from [WLED](https://kno.wled.ge) keep their original copyright, also under the EUPL.
