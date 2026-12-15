@@ -67,7 +67,7 @@ A fun and educational project that combines 3D printing, laser cutting, and micr
 4. **First setup (v2.0)**:
    - Power the lamp and join the Wi-Fi hotspot **aurora-lamp** with your phone. A setup page opens (if not, browse to `http://192.168.4.1`).
    - Pick your Wi-Fi and enter its password. The page shows the lamp's new address, then the hotspot closes.
-   - Rejoin your own Wi-Fi and open `http://aurora-lamp.local` (or the IP address shown) to change location, alarm threshold, animations, LED count, brightness and data pin.
+   - Rejoin your own Wi-Fi and open `http://aurora-lamp.local` (or the IP address shown) to change location, alarm threshold, animations, the times of day the standby animation is on, LED count, brightness and data pin.
    - The lamp finds its location from your network on first connection; you can type exact coordinates instead.
    - If the lamp can't reach its saved Wi-Fi for 20 seconds, the hotspot opens again.
 

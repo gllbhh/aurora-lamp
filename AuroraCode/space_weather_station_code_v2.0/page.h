@@ -44,10 +44,16 @@ section{margin-top:56px;padding-top:18px;border-top:1px solid var(--line)}
 h2{margin:0 0 18px;font:500 11px "Martian Mono",monospace;letter-spacing:.22em;text-transform:uppercase;color:var(--dim)}
 h2 span{color:var(--aur);margin-right:.8em}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:18px 22px}
-label{display:block;font-size:11px;color:var(--dim);letter-spacing:.06em}
-input,select{display:block;width:100%;margin-top:6px;padding:9px 0;font:inherit;font-size:16px;color:var(--txt);
+label{display:flex;flex-direction:column;gap:6px;font-size:11px;color:var(--dim);letter-spacing:.06em}
+input,select{display:block;width:100%;height:42px;margin-top:auto;padding:9px 0;-webkit-appearance:none;font:inherit;font-size:16px;color:var(--txt);
  background:transparent;border:0;border-bottom:1px solid #33416a;border-radius:0;outline:0;transition:border-color .2s,box-shadow .2s}
 select{appearance:none;cursor:pointer}
+input::-webkit-date-and-time-value{text-align:left}
+input::-webkit-calendar-picker-indicator{filter:invert(.7)}
+.win{display:grid;grid-template-columns:1fr 1fr auto;gap:22px;align-items:end;margin-top:14px}
+.x{background:transparent;color:var(--dim);border:1px solid var(--line);padding:0;width:42px;height:42px;font-size:18px;letter-spacing:0}
+.x:hover{color:var(--err);border-color:var(--err)}
+h3{margin:30px 0 0;font:500 11px "Martian Mono",monospace;letter-spacing:.06em;color:var(--txt)}
 option{background:#0b1226}
 input:focus,select:focus{border-color:var(--aur);box-shadow:0 1px 0 var(--aur)}
 .hint{margin:8px 0 0;font-size:11px;color:var(--dim)}
@@ -119,6 +125,11 @@ footer{margin-top:60px;font-size:10px;color:var(--dim);letter-spacing:.1em}
   <label>Aurora animation<select name="auroraAnim" class="anims"></select></label>
  </div>
  <p class="hint">The aurora animation plays when the chance is at or above the threshold.</p>
+ <h3>Standby animation on</h3>
+ <div id="wins"></div>
+ <button class="ghost" type="button" id="addwin">+ Add time</button>
+ <p class="hint">No times: on all day. Outside them the lamp stays dark, except for an aurora alarm.
+  Lamp clock: <span id="clock">not set yet</span>.</p>
 </section>
 
 <section>
@@ -158,15 +169,32 @@ function render() {
   $('#tick').style.left = S.thresh + '%';
   $('#gauge').setAttribute('aria-label', `Aurora ${Math.max(a, 0)}%, alarm at ${S.thresh}%`);
   $('#where').textContent = `${S.lat}°, ${S.lon}°`;
+  $('#clock').textContent = S.time || 'not set yet';
   $('#ssidnow').textContent = S.connected ? S.ssid : S.ssid ? S.ssid + ' (not connected)' : 'not set';
   if (!filled) {
     filled = true;
     for (const sel of document.querySelectorAll('.anims'))
       sel.replaceChildren(...S.anims.map((n, i) => new Option(n, i)));
     for (const k of ['lat', 'lon', 'thresh', 'idle', 'auroraAnim', 'leds', 'bright', 'pin']) form.elements[k].value = S[k];
+    S.sched.split(',').filter(Boolean).forEach(w => addWin(...w.split('-')));
     if (S.ap) { $('#wifi').open = true; scan(); }
   }
 }
+
+function addWin(from = '', to = '') {
+  if ($('#wins').children.length >= 4) return;
+  const row = document.createElement('div');
+  row.className = 'win';
+  row.innerHTML = '<label>From<input type="time" required></label><label>To<input type="time" required></label>'
+    + '<button type="button" class="x" aria-label="Remove time">×</button>';
+  const [a, b] = row.querySelectorAll('input');
+  a.value = from; b.value = to;
+  row.querySelector('.x').onclick = () => { row.remove(); $('#addwin').hidden = false; };
+  $('#wins').append(row);
+  $('#addwin').hidden = $('#wins').children.length >= 4;
+}
+$('#addwin').onclick = () => addWin();
+const schedOf = () => [...$('#wins').children].map(r => [...r.querySelectorAll('input')].map(i => i.value).join('-')).join(',');
 
 async function refresh() { try { S = await api('/api/state'); render(); } catch (e) {} }
 
@@ -228,7 +256,9 @@ $('#wform').onsubmit = async e => {
 
 form.onsubmit = async e => {
   e.preventDefault();
-  try { await api('/api/settings', new FormData(form)); say($('#cmsg'), 'Saved. The lamp switched over.', 'good'); refresh(); }
+  const f = new FormData(form);
+  f.set('sched', schedOf());
+  try { await api('/api/settings', f); say($('#cmsg'), 'Saved. The lamp switched over.', 'good'); refresh(); }
   catch (err) { say($('#cmsg'), err.message, 'bad'); }
 };
 

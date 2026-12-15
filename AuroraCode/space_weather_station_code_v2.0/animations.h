@@ -58,11 +58,13 @@ void theaterChaseRainbow(uint8_t wait) {
 }
 
 // Green pulse along a sine wave
-void breathe(int wait) {
-  for (int j = -45; j < 225; j++) {
-    int col = 127 + 127 * sin(radians(j));
+// One slow breath per call: inhale for half of `ms`, exhale for the other half.
+void breathe(int ms) {
+  for (int t = 0; t < ms; t += 20) {
+    float x = (1 - cosf(2 * PI * t / ms)) / 2;   // 0 -> 1 -> 0, easing in and out like a breath
+    int col = 3 + 252 * powf(x, 2.2f);           // gamma so the fade looks even to the eye; never fully dark
     strip.fill(strip.Color(0, col, 0));
-    if (!frame(wait)) return;
+    if (!frame(20)) return;
   }
 }
 
@@ -88,8 +90,9 @@ CRGB paletteColor(const CRGBPalette16& p, uint8_t i, uint8_t bri = 255) {
 }
 
 // Runs an effect for about 10 s (so the lamp can switch on an aurora alert), or until settings change.
-// WLED applies gamma 2.2 on output and its palettes are tuned for that, so we do the same.
-void play(void (*fx)(int n)) {
+// WLED applies gamma 2.2 on output and its palettes are tuned for that, so we do the same
+// unless gamma is false (brighter mid-tones, used by Aurora).
+void play(void (*fx)(int n), bool gamma = true) {
   static uint8_t g22[256];
   if (!g22[255])
     for (int i = 0; i < 256; i++) g22[i] = lround(powf(i / 255.0f, 2.2f) * 255);
@@ -98,12 +101,13 @@ void play(void (*fx)(int n)) {
     leds.resize(n);
     fxNow = millis();
     fx(n);
-    for (int i = 0; i < n; i++) strip.setPixelColor(i, g22[leds[i].r], g22[leds[i].g], g22[leds[i].b]);
+    for (int i = 0; i < n; i++) strip.setPixelColor(i, gamma ? strip.Color(g22[leds[i].r], g22[leds[i].g], g22[leds[i].b]) : strip.Color(leds[i].r, leds[i].g, leds[i].b));
     if (!frame(FRAMETIME)) return;
   }
 }
 
-// --- Aurora, by @Mazen, integer math by @dedehai. Defaults: speed 24, intensity 128, palette "Aurora"
+// --- Aurora, by @Mazen, integer math by @dedehai. Intensity 128, palette "Aurora".
+// Tuned brighter and slower than WLED: half speed, waves live twice as long, stronger and wider waves, no gamma.
 
 DEFINE_GRADIENT_PALETTE(Aurora_gp){
   0, 1, 5, 45,  // deep blue
@@ -129,11 +133,11 @@ class AuroraWave {
 
 public:
   void init(uint32_t segment_length, CRGB color) {
-    ttl = random(500, 1501);
+    ttl = random(1000, 3001);  // frames; WLED 500..1500
     basecolor = color;
-    basealpha = random(60, 100) * AW_SCALE / 100;  // below 100% to avoid integer overflow
+    basealpha = random(85, 100) * AW_SCALE / 100;  // WLED 60..99%; below 100% to avoid integer overflow
     age = 0;
-    width = random(segment_length / 20, segment_length / W_WIDTH_FACTOR) + 1;
+    width = max<uint32_t>(random(segment_length / 20, segment_length / W_WIDTH_FACTOR) + 1, 2);  // at least 2 so short strips glow wider
     center = (((uint32_t)random(101) << AW_SHIFT) / 100) * segment_length;
     goingleft = random(2);
     speed_factor = (((uint32_t)random(10, 31) * W_MAX_SPEED) << AW_SHIFT) / (100 * 255);
@@ -178,7 +182,7 @@ void wledAurora(int n) {
   static const CRGBPalette16 pal = Aurora_gp;
   static AuroraWave waves[11];  // WLED: map(intensity 128, 0, 255, 2, 20) waves
   for (auto& w : waves) {
-    w.update(n, 24);
+    w.update(n, 12);  // WLED default speed 24
     if (!w.stillAlive()) w.init(n, paletteColor(pal, random(256)));
     w.updateCachedValues();
   }
@@ -307,9 +311,9 @@ struct Anim { const char* name; void (*run)(); };
 const Anim ANIMS[] = {
   { "Rainbow cycle", [] { rainbowCycle(20); } },
   { "Rainbow", [] { rainbow(20); } },
-  { "Green breathe", [] { breathe(10); } },
+  { "Green breathe", [] { breathe(10000); } },
   { "Theater chase", [] { theaterChaseRainbow(50); } },
-  { "Aurora (WLED)", [] { play(wledAurora); } },
+  { "Aurora (WLED)", [] { play(wledAurora, false); } },
   { "Pacifica (WLED)", [] { play(wledPacifica); } },
   { "Colorwaves (WLED)", [] { play(wledColorwaves); } },
   { "Candle (WLED)", [] { play(wledCandle); } },
